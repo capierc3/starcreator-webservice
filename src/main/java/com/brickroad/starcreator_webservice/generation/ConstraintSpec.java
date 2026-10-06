@@ -4,6 +4,9 @@ import com.brickroad.starcreator_webservice.entity.ref.TagConstraint;
 import com.brickroad.starcreator_webservice.enums.ConstraintKey;
 import com.brickroad.starcreator_webservice.enums.ConstraintOperator;
 import com.brickroad.starcreator_webservice.enums.ConstraintScope;
+import com.brickroad.starcreator_webservice.enums.ColonizationSuitability;
+import com.brickroad.starcreator_webservice.enums.HabitabilityClass;
+import com.brickroad.starcreator_webservice.enums.LiquidInventory;
 import com.brickroad.starcreator_webservice.enums.TagObjectType;
 
 import java.util.Arrays;
@@ -40,16 +43,37 @@ public record ConstraintSpec(ConstraintKey key, ConstraintScope scope,
         } else if (!hasValue) {
             throw invalid(key + " with " + operator + " requires a value");
         }
-        if (key == ConstraintKey.REQUIRE_BODY_COUNT) {
-            try {
-                if (Integer.parseInt(value.trim()) < 0) {
-                    throw invalid("REQUIRE_BODY_COUNT value must be >= 0, got " + value);
+        switch (key) {
+            case REQUIRE_BODY_COUNT -> {
+                try {
+                    if (Integer.parseInt(value.trim()) < 0) {
+                        throw invalid("REQUIRE_BODY_COUNT value must be >= 0, got " + value);
+                    }
+                } catch (NumberFormatException e) {
+                    throw invalid("REQUIRE_BODY_COUNT value must be an integer, got '" + value + "'");
                 }
-            } catch (NumberFormatException e) {
-                throw invalid("REQUIRE_BODY_COUNT value must be an integer, got '" + value + "'");
             }
+            case REQUIRE_HABITABILITY -> requireEnumNames(key, value, HabitabilityClass.class);
+            case REQUIRE_COLONIZATION -> requireEnumNames(key, value, ColonizationSuitability.class);
+            case REQUIRE_WATER -> requireEnumNames(key, value, LiquidInventory.class);
+            default -> { }
         }
         value = hasValue ? value.trim() : null;
+    }
+
+    /** Every comma-separated member must be a constant of {@code enumType} (exact name). */
+    private static <E extends Enum<E>> void requireEnumNames(ConstraintKey key, String raw, Class<E> enumType) {
+        for (String member : raw.split(",")) {
+            String name = member.trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            try {
+                Enum.valueOf(enumType, name);
+            } catch (IllegalArgumentException e) {
+                throw invalid(key + " value '" + name + "' is not a " + enumType.getSimpleName());
+            }
+        }
     }
 
     /** Build from a persisted row. */
