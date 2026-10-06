@@ -1,9 +1,10 @@
-# Tag-Based Object Generation — Design Doc & Task Board
+# E1 — Tag-Based Object Generation — Design Doc & Task Board
 
-> **Status:** 🟡 Design locked, implementation not started
+> Part of [Epics](README.md) · Epic **E1** (the substrate for E2/E3, orthogonal to E4)
+> **Status:** In progress — **Phase 0 complete** (signed off 2026-07-01); **Phase 1** (tag persistence) built 2026-07-15, in review; **Phase 2** next
 > **Owner:** Chase Pierce
 > **Created:** 2026-06-30
-> **Branch target:** `feature/tag-based-generation` (TBD)
+> **Branch:** `feature/Tag-Based-Generation` · **Board:** Nextcloud Deck board 3 (`deck.ps1 cards 3`) is the live task status; the table in §10 mirrors it
 
 ---
 
@@ -53,7 +54,8 @@ and *validate the result*. We search reality for a matching system; we don't pai
 | D1 | Tag extensibility | **Primitive-composition** | A tag is a DB row composing a fixed, code-known vocabulary of constraint primitives. New tag = data only. New *primitive kind* = code. (Not a fully generic rule engine.) |
 | D2 | Generation strategy | **Hierarchical constrained construction** (nested rejection with backtracking) | Reject at the *cheapest sufficient level*, top-down: reroll **stars** until a habitable-capable star → under it reroll **planets** until a good HZ host → under it build **many moons** and keep the fit. Costs **add per level** instead of **multiplying across the joint outcome**. Each builder is independently constrainable + retryable (mirrors the "sub-builders callable directly" story). Backtrack up a level when a fixed parent can't satisfy the child. Retry-at-whole-system is only the outer fallback. See §9b. |
 | D3 | Unsatisfiable policy | **Best-effort + report** | Never fail on physics. Response carries per-tag satisfied/unsatisfied + seed + attempt count. No strict/422 mode in v1. |
-| D4 | v1 scope | **System + Planet + Moon** | Covers the example end-to-end and the parent→child builder chain. Built so Belt/Asteroid/Star/Sector slot in with minimal work (see §7). |
+| D4 | v1 scope | **System + Planet + Moon** | Covers the example end-to-end and the parent→child builder chain. Built so Belt/Asteroid/Star/Sector slot in with minimal work (see §7). *(MVP tags target Planet + Belt; Moon-targeted tags deferred to E4 — see §6a.)* |
+| D5 | Multi-tag composition | **Stack model** (confirmed 2026-07-01) | `tags: [string \| string[]]`. A **string** = one required body satisfying that tag; a **nested array** = one body satisfying **all** of them (a "stack"); requirements are distributed across bodies, **overlap allowed** (one body may satisfy several). A named compound tag (e.g. "Ringed Habitable") is just a **saved stack**. Each tag/stack → one `BodyRequirement` co-satisfied by a single body; the request → a list of BodyRequirements satisfied existentially. Resolves the same-body-vs-different-body ambiguity without pre-authoring every combination. |
 
 ---
 
@@ -123,20 +125,55 @@ highest-leverage decision in the feature.
 
 ---
 
-## 6. Constraint Primitive Vocabulary (v1 `ConstraintKey`)
+## 6. Constraint Primitive Vocabulary (`ConstraintKey`)
 
-Small but composable. Scope-parameterized so one primitive covers multiple bodies.
+Six primitives, all **scope-parameterized** (scope ∈ SYSTEM / STAR / PLANET / MOON / BELT). A tag is a
+bundle of these; a stack (D5) merges bundles onto one body.
 
-| primitive | meaning | bias seam | validator |
-|-----------|---------|-----------|-----------|
-| `REQUIRE_HABITABLE_BODY` | scope body must have habitability ≥ habitable | planet count / type selection / moon seeding | walk graph by BodyType, check habitability |
-| `REQUIRE_BODY_TYPE` | scope body of named PlanetType/MoonType present | `selectPlanetTypeByTemp` forced/preferred | check type name present in scope |
-| `REQUIRE_WATER_INVENTORY` | liquid inventory ≥ threshold, volatile=WATER | hydrology inventory bias | check hydrology on scope bodies |
-| `MIN_BODY_COUNT` | ≥ N bodies of scope | `determineNumberOf{Planets,Moons}` | count by BodyType |
-| `REQUIRE_ZONE_PLACEMENT` | a body in the habitable zone | planet count ensure-HZ + seeding | check orbit vs HZ |
+| primitive | meaning | checks against (report field) |
+|-----------|---------|-------------------------------|
+| `REQUIRE_BODY_TYPE(scope, {names})` | a body whose `*_type_ref` name ∈ set | `stars.types` / `planets.types` / `belts.*` |
+| `REQUIRE_HABITABILITY(scope, {classes})` | habitability class ∈ set | `*.habitabilityClasses` |
+| `REQUIRE_COLONIZATION(scope, {suitabilities})` | colonization suitability ∈ set | `planets.colonizationSuitabilities` |
+| `REQUIRE_WATER(scope, minInventory)` | liquid inventory ≥ min, volatile = WATER | `planets.liquidInventories` / `volatileTypes` |
+| `REQUIRE_RINGS(scope)` | body has rings | ring presence |
+| `REQUIRE_BODY_COUNT(scope, min, max)` | count of scope bodies within range | count by `BodyType` |
 
-> Adding a new primitive is a code change (enum + 1 bias hook + 1 validator). Adding a new **tag**
-> that reuses existing primitives is **data only**.
+> **New primitive = code** (enum + 1 bias hook + 1 validator). **New tag = data only.** Because
+> `REQUIRE_BODY_TYPE` matches any `*_type_ref` name, **every planet / star / belt type is a usable tag
+> as a pure data row** — no code. Likewise `REQUIRE_BODY_COUNT` opens a whole family of number-based
+> tags (single/binary/trinary star, "planet with ≥2 moons", "system with 3 planets") as data.
+
+### 6a. MVP tag set (T0.1 — seed data)
+
+Request model (D5): `tags: [string | string[]]` — a string = one required body satisfying that tag; a
+nested array = one body satisfying all (a stack); distributed across bodies, overlap allowed. One tag
+runs through **every creator** (Star / Planet / Moon / Belt / System) to exercise the full constraint path.
+
+| Tag | Target | Primitive(s) |
+|-----|--------|--------------|
+| Lava Planet | PLANET | `REQUIRE_BODY_TYPE(PLANET, {Lava Planet})` |
+| Ocean Planet | PLANET | `REQUIRE_BODY_TYPE(PLANET, {Ocean Planet})` |
+| Gas Giant | PLANET | `REQUIRE_BODY_TYPE(PLANET, {Gas Giant})` |
+| Hot Jupiter ⚠ | PLANET | `REQUIRE_BODY_TYPE(PLANET, {Hot Jupiter})` |
+| Water World | PLANET | `REQUIRE_WATER(PLANET, ≥ MODERATE)` |
+| Habitable World | PLANET | `REQUIRE_HABITABILITY(PLANET, {EARTH_ANALOG, HABITABLE_MARGINAL})` |
+| Shirt-Sleeve | PLANET | `REQUIRE_COLONIZATION(PLANET, {SHIRT_SLEEVE})` |
+| Ringed | PLANET | `REQUIRE_RINGS(PLANET)` |
+| Ringed Habitable | PLANET | *stack: Ringed + Habitable World* |
+| Inner Belt | BELT | `REQUIRE_BODY_TYPE(BELT, {INNER_ROCKY})` |
+| Dead Star | STAR | `REQUIRE_BODY_TYPE(STAR, {White Dwarf, Neutron Star})` |
+| Subsurface Ocean Moon | MOON | `REQUIRE_HABITABILITY(MOON, {SUBSURFACE_HABITABLE})` |
+| Binary System | SYSTEM | `REQUIRE_BODY_COUNT(STAR, 2, 2)` |
+| Single Star | SYSTEM | `REQUIRE_BODY_COUNT(STAR, 1, 1)` |
+
+Notes:
+- ⚠ **Hot Jupiter** is rarely satisfiable now (T3 migration gap) — kept deliberately as a live demo of
+  best-effort reporting (D3: `unsatisfied: ["Hot Jupiter"]`); becomes satisfiable once E4-style
+  migration lands.
+- **Subsurface Ocean Moon** is the one tag that exercises the full §9b hierarchy (star → close-in HZ
+  rocky/ocean host → moon reroll, with backtracking); highest de-risk value, heaviest to build — do it last.
+- **Single Star** doubles as the UI-testing filter (UI doesn't render multi-star systems yet).
 
 ---
 
@@ -144,10 +181,12 @@ Small but composable. Scope-parameterized so one primitive covers multiple bodie
 
 v1 only wires System/Planet/Moon, but these are built future-proof so belts/asteroids are easy:
 
-- **E1 — Full enums ship in v1.** `TagObjectType` & `ConstraintScope` include BELT/ASTEROID/STAR/SECTOR from day one → no later migration.
-- **E2 — Registry dispatch, not a switch.** `Map<TagObjectType, ConstrainedCreator>`. Adding belts = register `BeltCreator` + implement one interface method.
-- **E3 — Generic validators.** Validator engine walks the entity graph by `BodyType` (already on every body) → `REQUIRE_CHILD_BELT`/asteroid rules validate with **zero new evaluator code**.
-- **E4 — Scope-agnostic primitives.** `REQUIRE_HABITABLE_BODY` etc. take a scope param → reusable across body types.
+*(X1–X4 below are extensibility principles, not the epics E1–E4.)*
+
+- **X1 — Full enums ship in v1.** `TagObjectType` & `ConstraintScope` include BELT/ASTEROID/STAR/SECTOR from day one → no later migration.
+- **X2 — Registry dispatch, not a switch.** `Map<TagObjectType, ConstrainedCreator>`. Adding belts = register `BeltCreator` + implement one interface method.
+- **X3 — Generic validators.** Validator engine walks the entity graph by `BodyType` (already on every body) → `REQUIRE_BODY_TYPE(BELT, …)`/asteroid rules validate with **zero new evaluator code**.
+- **X4 — Scope-agnostic primitives.** All six primitives take a scope param → reusable across body types.
 
 **Only genuinely deferred work for belts/asteroids:** the Phase-3-style bias seam inside `BeltCreator`. Everything else absorbs them on day one.
 
@@ -157,7 +196,7 @@ v1 only wires System/Planet/Moon, but these are built future-proof so belts/aste
 
 | method | path | body | purpose |
 |--------|------|------|---------|
-| POST | `/api/v1/generate` | `{objectType, tags[]}` | tag-aware generation, dispatched by objectType |
+| POST | `/api/v1/generate` | `{objectType, tags: [string\|string[]]}` | tag-aware generation, dispatched by objectType |
 | POST | `/api/v1/planet` | `{tags[]}` | direct planet builder |
 | POST | `/api/v1/moon` | `{tags[]}` | direct moon builder |
 | GET | `/api/v1/tags` | — | list tags (filter by `?objectType=`) |
@@ -165,9 +204,28 @@ v1 only wires System/Planet/Moon, but these are built future-proof so belts/aste
 | POST | `/api/v1/tags` | tag + constraints | author a tag (guarded) |
 | PUT/DELETE | `/api/v1/tags/{id}` | — | edit/remove (guarded) |
 
-**Errors:** unknown tag or objectType → `400` with available options. Unsatisfiable → never errors (best-effort, D3); reported in envelope.
+**Request (D5 stack model):**
+```jsonc
+{ "objectType": "SolarSystem",
+  "tags": [ "Habitable World", ["Hot Jupiter", "Ringed"], "Inner Belt", "Single Star" ] }
+//           ↑ its own planet   ↑ one planet (stack)       ↑ a belt      ↑ system-level count
+```
 
-**Response envelope:** `{ object, metadata: { seed, attempts, satisfiedTags[], unsatisfiedTags[] } }`.
+**Errors:** unknown tag or objectType → `400` with available options. Unsatisfiable → never errors
+(best-effort, D3); reported in the envelope.
+
+**Response envelope (T0.2):** `seed` replaced by the persisted `systemId` for MVP; true seed-replay
+deferred to Q2.
+```jsonc
+"generation": {
+  "systemId": 8412,
+  "attempts": 7,
+  "requirements": [
+    { "tags": ["Hot Jupiter","Ringed"], "targetType": "PLANET", "satisfied": false, "boundBodyId": null }
+  ],
+  "unsatisfied": ["Hot Jupiter"]
+}
+```
 
 ---
 
@@ -181,7 +239,8 @@ v1 only wires System/Planet/Moon, but these are built future-proof so belts/aste
 | R4 | Constrained generation pathologically slow | cap retries (config), log attempts like probability-report |
 | Q1 | Tag-authoring endpoints — auth/guarding model? | open; not on critical path |
 | Q2 | Reproducibility — expose seed for replay? | planned in envelope; confirm during T4 |
-| **Q3** | **What does the "Habitable Moon" tag mean — surface-habitable or subsurface (Europa-like) too?** | **Blocks T0.1.** Spike C2 (whole-system): surface-only ~0.32%, subsurface-inclusive ~63%. **But the hierarchical reframe (§9b) may make surface-habitable moons affordable under a fixed good host** — **T0-c will tell**, and may resolve this question without a tiered fallback. Deferred pending T0-c. |
+| **Q3** | **"Habitable Moon" — is surface-habitable supported, or subsurface-only?** | **OPEN (reopened 2026-07-01).** T0-c: current generator can't make surface-hab moons (disk-only formation caps moons ~0.1 Me) — but that's a **model gap, not physical impossibility**; real surface-hab moons are rare-but-possible via giant-impact/capture. Decision: add large-moon channels (T5, realism) vs defer. Subsurface-inclusive works either way. |
+| **T5** | **(realism gap) Generator lacks giant-impact & capture moon formation** — only models circumplanetary-disk co-accretion (~10⁻⁴ M_planet cap). Adding these channels would allow rare Mars-mass+ moons, matching science, and is what a surface-habitable-moon tag would need. | Backlog; ties to Q3. |
 | **O1** | Tail-sampling ("keep 1 of 10⁴ moons") — are kept tail objects individually plausible, or exploiting a generator artifact? | spot-check kept objects during T0-c / Phase 3. |
 | **O2** | Science-range baseline: assert against *real* stellar/planetary statistics or against the generator's *intended* rarity-weight model? | Realism ⇒ lean toward reality with generous bands; needs your sign-off on target ranges (T0-b). Divergence = either widen band (intentional) or file a generation bug. |
 
@@ -360,6 +419,47 @@ trojans/moonlets per system, avg ESI/habScore/mass/radius, full `habitabilityCla
   migrations (V1–V121) that collide with the consolidated `V1__...clean.sql` → Flyway
   "more than one migration with version 1". `mvn clean` before test runs avoids it.
 
+## 9d. T0-c — Moon-host conditional spike (2026-06-30)
+
+`baseline/MoonHostConditionalSpikeTest`: found good HZ hosts, then re-rolled `MoonCreator.createMoons`
+against each **fixed** host 2000× to measure the conditional hit rate that sizes the §9b moon budget.
+
+**Findings (12 hosts × 2000 = 24,000 builds):**
+- **Surface-habitable moons: 0.000% everywhere — in the *current generator*.** Largest moon any host
+  produced was **0.095 Me** (most ~0.01–0.02 Me), below the ~0.1–0.25 Me needed for a durable
+  atmosphere. **CORRECTION (2026-07-01): this is a MODEL GAP, not a physical impossibility** (an
+  earlier draft wrongly called it "scientifically correct / unreachable"). The generator models only
+  circumplanetary-disk co-accretion (caps satellites at ~10⁻⁴ of planet mass). Real surface-habitable
+  moons are rare-but-possible via **giant impact** (10⁻²–10⁻³ ratio — how Earth's Moon formed) or
+  **gravitational capture** of a large body — channels the generator omits.
+  Refs: [Williams/Kasting/Wade 1997](https://www.nature.com/articles/385234a0),
+  [Heller & Barnes 2013](https://arxiv.org/pdf/1209.5323),
+  ["Grand Theft Moons" 2025](https://www.aanda.org/articles/aa/full_html/2025/07/aa54168-25/aa54168-25.html).
+- **Subsurface-habitable moons: achievable & affordable, but host-dependent.** Favorable hosts:
+  Ocean Planet a=0.16 (37.8% → MAX_MOON≈10), a=0.19 (26.5% → 15), Warm Neptune a=0.22 (12% → 37),
+  Ocean a=0.41 (10% → 44). Hosts ≥0.9 AU or oddly placed → 0%.
+- **Host availability:** HZ-giant 5.0% of systems (all "Warm Neptune" — only giant type seeded
+  `formation_zone=habitable`); HZ-terrestrial 19.4%.
+
+**Conclusions:**
+- **C4 — Q3 REOPENED (corrected 2026-07-01).** An earlier draft closed this as "surface-habitable
+  moons physically unreachable" — that was an over-claim and is wrong. Corrected position: the
+  *current generator* can't make them (moon-mass ceiling ~0.1 Me from disk-only formation), but
+  they're real-but-rare in actual science given giant-impact/capture moons (~≥0.1–0.25 Me).
+  **Decision pending (for user):** (a) add large-moon formation channels — a realism improvement that
+  would make a surface-habitable-moon tag rarely satisfiable — or (b) defer and treat it as
+  unsupported for now. Subsurface-inclusive "Habitable Moon" is achievable regardless (C5).
+- **C5 — Hierarchical construction validated; the constraint lives at host-selection.** The moon loop
+  is trivially cheap (~10–40 builds) *given a favorable host*; most hosts give 0%. Confirms §9b: bias
+  the outer (star→planet) loops to a favorable host, then the moon loop succeeds fast. The whole-system
+  0.08% (T0) was pessimistic only because it didn't select the host.
+- **T4 (tuning) — favorable host = close-in (~0.15–0.4 AU) moderate-mass rocky/ocean planet**
+  (M/K-dwarf HZ). This is the "which host is best for a habitable-moon tag" answer; 19% of systems
+  have one. Phase 3's `MoonCreator` bias / host seeding should target this regime.
+- **O3 (open)** — host-to-host variance is a band, not a clean cutoff (a=0.082 Terrestrial gave 0%,
+  a=0.16 Ocean gave 37.8%). Characterize the exact favorable window (likely moon-temperature crossing
+  the icy/subsurface-ocean threshold) during Phase 3.
+
 ## 10. Task Board
 
 **Status:** `Backlog` · `Ready` · `In Progress` · `In Review` · `Done`
@@ -371,28 +471,28 @@ trojans/moonlets per system, avg ESI/habScore/mass/radius, full `habitabilityCla
 |----|------|-----|--------|-----------|-------|
 | **T0** | **De-risk spike: prove `steer→validate→retry` converges on the example** | **P0** | ✅ Done | — | **Done 2026-06-30.** Measured natural base rates via `GenerationBaselineRatesTest`. Findings in §9a. Verdict: retry-only fine for water world + subsurface moon; **rejection cost multiplies across tags** ⇒ satisfy each tag by construction (C1). Surfaced the "Habitable Moon" semantics decision (C2). |
 | **T0-a** | **Audit current test suite & baseline coverage** | **P0** | ✅ Done | — | **Done 2026-06-30.** Result in §9a: nothing asserts a distribution today; `SystemFinder` is a reusable rejection harness; delivered `GenerationBaselineRatesTest` as the first baseline-regression guard. Follow-up = T0-b. |
-| **T0-c** | **Spike: conditional per-level hit rates** | P1 | Backlog | T0 | The 0.32%/0.08% figures are *whole-system*. Measure the numbers that actually size the §9b retry budgets: given a fixed good HZ host planet, what fraction of `MoonCreator` builds yield a (surface / subsurface) habitable moon? And given a habitable-capable star, what fraction of planet builds land a good moon host? Confirms MAX_MOON / MAX_PLANET budgets are affordable and whether surface-habitable moons become feasible under a fixed good host (with backtracking). |
+| **T0-c** | **Spike: conditional per-level hit rates** | P1 | ✅ Done | T0 | **Done 2026-06-30** (§9d). `MoonHostConditionalSpikeTest` re-rolls `createMoons` against a fixed host to size the §9b moon budget. Result: current generator can't make surface-hab moons (~0.1 Me cap — a **model gap, not impossible**, corrected 2026-07-01); subsurface-hab affordable given a favorable host (MAX_MOON≈10–44). **Q3 reopened** (C4), validated §9b (C5), surfaced **T4** host-selection target + **T5** realism gap. Experiment B (planet-level MAX_PLANET) not yet run. Status pending user sign-off. |
 | **T0-b** | **Science-range baseline guard (JSON-report based)** | P1 | ✅ Done | T0-a | **Done 2026-06-30.** `baseline/GenerationScienceRangeTest` — runs the report, parses `system_report_{N}_systems.json`. **20 [S] science-anchored assertions** (researched occurrence rates, §9c table) + **[M] measured** metrics printed for 100k calibration. Two modes: inline (`-Dscience.sampleSize`, strict ≥500) and existing-file (`-Dscience.reportFile`). Green at 1000. **Next: 100k run to freeze [M] bands (owner: Chase).** |
 | **T0-b2** | **Calibrate [M] bands from the 100k run** | P2 | ✅ Done | T0-b | **Done 2026-06-30.** 100k report run through asserts (all [S] green). Froze **27 [M] measured baselines** ± tolerance (binary-config split, 7 census-per-system ratios, 4 planet averages, 4 habitability-class shares, 3 liquid-inventory shares, moon subsurface-ocean %). [M] asserts gate at N≥50k; fast 1000-run asserts [S] only. Both green. Values in test inline comments. |
 
 ### Phase 0 — Design lock
 | id | task | pri | status | depends on |
 |----|------|-----|--------|-----------|
-| T0.1 | Finalize `ConstraintKey` vocabulary + seed tags from spike learnings | P1 | Backlog | T0 |
-| T0.2 | Finalize response envelope shape (seed, attempts, satisfied/unsatisfied) | P1 | Backlog | T0 |
+| T0.1 | Finalize `ConstraintKey` vocabulary + seed tags | P1 | ✅ Done | T0 | Signed off 2026-07-01. 6 primitives (§6) + 14 MVP tags (§6a). |
+| T0.2 | Finalize response envelope shape | P1 | ✅ Done | T0 | Signed off 2026-07-01. Envelope (§8): `systemId`+`attempts`+per-requirement report; `seed`→Q2. |
 
 ### Phase 1 — Tag persistence
 | id | task | pri | status | depends on |
 |----|------|-----|--------|-----------|
-| T1.1 | Flyway `V2__add_tag_tables.sql`: `ref.tag` + `ref.tag_constraint` (seq/owner/comments/CHECK) + seed example tags | P1 | Backlog | T0.1 |
-| T1.2 | JPA entities `Tag` + `TagConstraint` (@OneToMany) + enums (`TagObjectType`, `ConstraintKey`, `ConstraintScope`, `ConstraintOperator`) — **full enum sets (E1)** | P1 | Backlog | T0.1 |
-| T1.3 | Repositories: `TagRepository` (findByName, findByObjectType, findByEnabledTrue), `TagConstraintRepository` | P1 | Backlog | T1.2 |
-| T1.4 | Tests: load + round-trip tags from DB | P2 | Backlog | T1.3 |
+| T1.1 | Flyway `V2__add_tag_tables.sql`: `ref.tag` + `ref.tag_constraint` (seq/owner/comments/CHECK) + seed example tags | P1 | In Review | T0.1 |
+| T1.2 | JPA entities `Tag` + `TagConstraint` (@OneToMany) + enums (`TagObjectType`, `ConstraintKey`, `ConstraintScope`, `ConstraintOperator`) — **full enum sets (E1)** | P1 | In Review | T0.1 |
+| T1.3 | Repositories: `TagRepository` (findByName, findByObjectType, findByEnabledTrue), `TagConstraintRepository` | P1 | In Review | T1.2 |
+| T1.4 | Tests: load + round-trip tags from DB | P2 | In Review | T1.3 |
 
 ### Phase 2 — Constraint model & resolution
 | id | task | pri | status | depends on |
 |----|------|-----|--------|-----------|
-| T2.1 | `GenerationConstraints` model + builder (scoped requirement tree) | P1 | Backlog | T1.2 |
+| T2.1 | `GenerationConstraints` model + builder (scoped requirement tree) | P1 | Ready | T1.2 |
 | T2.2 | `TagResolutionService`: tags → constraints; unknown/mismatch error; **satisfiability pre-check (R2)** | P1 | Backlog | T2.1, T1.3 |
 | T2.3 | `ConstraintValidator` engine — walks entity graph by `BodyType` (**generic, E3**) | P1 | Backlog | T2.1 |
 | T2.4 | Unit tests for resolution + validation | P2 | Backlog | T2.2, T2.3 |
@@ -455,3 +555,8 @@ trojans/moonlets per system, avg ESI/habScore/mass/radius, full `habitabilityCla
 | 2026-06-30 | **T0-b done (v1):** `GenerationScienceRangeTest` green at 1000; stellar population matches real census (§9c). Surfaced tuning targets T1 (mass-independent multiplicity) & T2 (calibrate planet bands). 100k run pending (Chase) → T0-b2 tightens bands + adds metrics. |
 | 2026-06-30 | **T0-b expanded:** web-researched real occurrence rates (Kepler, Raghavan, η⊕, ocean-worlds, stability). Now 20 [S] science-anchored assertions across stars/planets/moons/stability + [M] measured metrics printed for calibration. All green @1000 (§9c table). |
 | 2026-06-30 | **T0-b2 done:** ran the 100k report through asserts; froze 27 [M] measured baselines ± tolerance (gate N≥50k). Fast 1000-run asserts [S] and passes clean; 100k asserts [S]+[M]. Baseline floor now broadly protected before Phase 3. |
+| 2026-06-30 | **T0-c spike run (§9d):** `MoonHostConditionalSpikeTest`. Current generator makes no surface-hab moons (~0.1 Me cap); subsurface-hab affordable per favorable host (MAX_MOON≈10–44). Hierarchical §9b validated; constraint lives at host-selection (C5). Added T4 (favorable-host target) + O3. |
+| 2026-07-01 | **Correction:** earlier "surface-hab moons physically impossible / Q3 resolved" was an over-claim — it's a generator **model gap** (disk-only moon formation), not real-science impossibility (giant-impact/capture moons are real-but-rare). **Q3 reopened**; added **T5** (missing large-moon formation channels). Board statuses to be confirmed with user, not self-marked done going forward. |
+| 2026-07-15 | **Phase 1 built (T1.1–T1.4):** `V2__add_tag_tables.sql` (ref.tag + ref.tag_constraint, 14 seed tags), `Tag`/`TagConstraint` entities, 4 enums, repositories, `TagPersistenceIntegrationTest` (6/6 green vs dev DB; V2 applied there). Value-shape decision recorded in the migration header (single scalar `value` + `operator`, not JSON). → In Review on Deck. |
+| 2026-10-06 | Committed Phase 1 + docs reorg (was uncommitted since 07-15). Board table synced to Deck. Review surfaced: scope-lift / cross-type stack semantics undefined (→ proposed D5/§8 wording), planet retry unit ≠ `PlanetCreator` orbit-sequence (→ Phase 3 risk), R2 over-scoped, CI runs no tests. |
+| 2026-07-01 | **Phase 0 design finalized (for sign-off):** D5 stack model (`tags:[string\|string[]]`, distributed, overlap allowed); 6 scope-parameterized primitives (§6); 14 MVP tags one-per-creator (§6a); envelope uses `systemId` (seed→Q2). Moved epic docs to `docs/epics/`. T0.1/T0.2 → "For review". |
