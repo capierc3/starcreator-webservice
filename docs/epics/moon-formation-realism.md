@@ -28,7 +28,7 @@ Refs: [Williams/Kasting/Wade 1997](https://www.nature.com/articles/385234a0),
 
 **Orthogonal to E1** — a pure generator-physics change. It does **not** touch the tag framework; it just
 makes new tags (`Large Moon`, `Surface-Habitable Moon`) *satisfiable*. This is the intended
-"new capability = code, new tag = data" split. Resolves E1's reopened **Q3**.
+"new capability = code, new tag = data" split. E1 **Q3 was resolved 2026-10-06** as "subsurface-inclusive for MVP, surface deferred here" — this epic owns the surface-habitable-moon follow-up (task 4).
 
 ## Scope (first cut)
 
@@ -55,10 +55,11 @@ makes new tags (`Large Moon`, `Surface-Habitable Moon`) *satisfiable*. This is t
 1. Giant-impact channel for terrestrial/super-Earth hosts (largest-moon mass boost, rare).
 2. Capture channel for giant hosts (rare large captured moon; orbital signatures).
 3. Re-baseline moon distributions in the E1 science-range test; add large-moon metrics.
-4. (unlocks) `Large Moon` / `Surface-Habitable Moon` tags in E1.
+4. **Tag update (owed to E1 Q3):** seed `Surface-Habitable Moon` (`REQUIRE_HABITABILITY(MOON, {EARTH_ANALOG, HABITABLE_MARGINAL})`) and `Large Moon`; if a general `Habitable Moon` tag exists by then, confirm its inclusive set now returns surface moons. Pure data rows (V-next migration), no E1 code change.
 
 ## Changelog
 
 | date | change |
 |------|--------|
+| 2026-10-06 | E1 Q3 resolved (a); this epic now owns the `Surface-Habitable Moon` tag follow-up (task 4). |
 | 2026-07-01 | Epic created. Corrects the T0-c over-claim: surface-habitable moons are real-but-rare; this fills the missing formation channels. |
