@@ -56,6 +56,8 @@ and *validate the result*. We search reality for a matching system; we don't pai
 | D3 | Unsatisfiable policy | **Best-effort + report** | Never fail on physics. Response carries per-tag satisfied/unsatisfied + seed + attempt count. No strict/422 mode in v1. |
 | D4 | v1 scope | **System + Planet + Moon** | Covers the example end-to-end and the parent→child builder chain. Built so Belt/Asteroid/Star/Sector slot in with minimal work (see §7). *(MVP tags target Planet + Belt; Moon-targeted tags deferred to E4 — see §6a.)* |
 | D5 | Multi-tag composition | **Stack model** (confirmed 2026-07-01) | `tags: [string \| string[]]`. A **string** = one required body satisfying that tag; a **nested array** = one body satisfying **all** of them (a "stack"); requirements are distributed across bodies, **overlap allowed** (one body may satisfy several). A named compound tag (e.g. "Ringed Habitable") is just a **saved stack**. Each tag/stack → one `BodyRequirement` co-satisfied by a single body; the request → a list of BodyRequirements satisfied existentially. Resolves the same-body-vs-different-body ambiguity without pre-authoring every combination. |
+| D6 | Tag ↔ request type binding ("scope lift") | **Confirmed 2026-10-06** | A tag's `objectType` is the body it *describes*; the request's `objectType` is the *root* being generated. A tag is **admissible** in a request iff its `objectType` equals the root type **or is a descendant** of it in the generation tree (`SYSTEM → {STAR, PLANET, BELT} → {MOON, ASTEROID}`). Resolution **lifts** a tag whose type is below the root into *"∃ a descendant body of that type satisfying the tag's constraints"* — i.e. the tag's `SELF` becomes a search over `targetType` bodies under the root; its `CHILD_*` scopes stay relative to that body. A tag *above* the root (e.g. `"Single Star"` in a `Planet` request) is **not admissible → 400** (`tag X applies to SYSTEM, request is PLANET`). Every `BodyRequirement` therefore carries `(targetType, constraints)`; the validator walks root → bodies of `targetType`. |
+| D7 | Stack homogeneity | **Confirmed 2026-10-06** | All tags in one stack must share the same `objectType` (**v1 rule**); a mixed stack → 400 (`stack mixes PLANET and MOON tags`). Rationale: D5 defines a stack as *one body* satisfying all; a parent↔child relation ("a Gas Giant *with* a Subsurface Ocean Moon") is a different thing. Expressing that is deferred: either a **saved tag** on the parent using `CHILD_MOON` scope (data-only, works today — e.g. `"Ocean-Moon Host" = REQUIRE_BODY_TYPE(SELF, Gas Giant) ∧ REQUIRE_HABITABILITY(CHILD_MOON, SUBSURFACE_HABITABLE)`), or a **v-next request form** for parent/child stacks. |
 
 ---
 
@@ -211,8 +213,30 @@ v1 only wires System/Planet/Moon, but these are built future-proof so belts/aste
 //           ↑ its own planet   ↑ one planet (stack)       ↑ a belt      ↑ system-level count
 ```
 
-**Errors:** unknown tag or objectType → `400` with available options. Unsatisfiable → never errors
-(best-effort, D3); reported in the envelope.
+**Admissibility matrix (D6/D7, confirmed 2026-10-06).** Rows = request `objectType`,
+columns = a tag's `objectType`. ✅ = admitted (lifted to "∃ descendant" when below the root),
+❌ = `400`.
+
+| request ↓ / tag → | SYSTEM | STAR | PLANET | BELT | MOON | ASTEROID |
+|---|---|---|---|---|---|---|
+| `SolarSystem` | ✅ self | ✅ lift | ✅ lift | ✅ lift | ✅ lift (depth 2) | ✅ lift (depth 2) |
+| `Star` | ❌ | ✅ self | ❌ | ❌ | ❌ | ❌ |
+| `Planet` | ❌ | ❌ | ✅ self | ❌ | ✅ lift | ❌ |
+| `Belt` | ❌ | ❌ | ❌ | ✅ self | ❌ | ✅ lift |
+| `Moon` | ❌ | ❌ | ❌ | ❌ | ✅ self | ❌ |
+
+Notes: a `Planet`/`Moon` request is generated under a freshly rolled parent context (star / host
+planet) exactly as the sub-builders do today; tags about that *parent* are not admissible — ask
+for a `SolarSystem` instead. `SECTOR` tags are out of v1 scope (no `/sector` generation).
+
+**Errors (`400`, with available options in the body):**
+- unknown `objectType` · unknown / disabled tag name
+- **inadmissible tag** — tag's type is not the request type or a descendant of it (D6)
+- **heterogeneous stack** — tags in one nested array don't share an `objectType` (D7)
+- empty stack `[]`, or a stack nested deeper than one level
+
+Unsatisfiable → never errors (best-effort, D3); reported in the envelope. Per D6, a lifted
+requirement reports its `targetType` and the `boundBodyId` of the descendant that satisfied it.
 
 **Response envelope (T0.2):** `seed` replaced by the persisted `systemId` for MVP; true seed-replay
 deferred to Q2.
@@ -234,7 +258,8 @@ deferred to Q2.
 | id | risk / question | mitigation |
 |----|-----------------|------------|
 | R1 | Habitable moons may be physically rare → retry budget blown | **Spike (T0)** measures convergence; lean on targeted seeding if so |
-| R2 | Contradictory tags (e.g. "Frozen World" + "Water World") | satisfiability pre-check in `TagResolutionService` (T2.2) |
+| R2 | Contradictory tags (e.g. "Frozen World" + "Water World") | satisfiability pre-check in `TagResolutionService` (T2.2). **Scope-down (confirmed 2026-10-06):** only *syntactic* contradictions are detected — two `REQUIRE_BODY_COUNT EQ` rows with different values on the same scope, disjoint `IN` sets for the same key+scope within a stack, `GTE` > `LTE` on the same key. Physics-level contradictions (Gas Giant ∧ Earth Analog) are **not** pre-checked; they fall through to best-effort reporting (D3). |
+| **R5** | **Planet retry unit ≠ `PlanetCreator` structure.** `generatePlanetarySystem(star)` lays out planets as a *spaced sequence* (frost line, spacing, stability each depend on the previous slot); belts / trojans / classification run after. "Reroll one planet" has no clean seam today. | **Confirmed 2026-10-06:** the Phase 3 retry unit is the **orbit slot** — keep the slot's distance, reroll the body in it (type / mass / hydrology / moons). Requires splitting `generatePlanetarySystem` into *lay out slots* → *populate slot*; belts, trojans and classification move after the constrained search. Matches T4 (pick a favourable slot, then reroll the host). New Phase 3 task **T3.0** (refactor) — add to Deck. |
 | R3 | `ref.tag_constraint` schema too rigid for real tags | spike validates the example tags against the schema before locking it |
 | R4 | Constrained generation pathologically slow | cap retries (config), log attempts like probability-report |
 | Q1 | Tag-authoring endpoints — auth/guarding model? | open; not on critical path |
@@ -500,6 +525,7 @@ against each **fixed** host 2000× to measure the conditional hit rate that size
 ### Phase 3 — Creator integration (bias seams) — *riskiest*
 | id | task | pri | status | depends on |
 |----|------|-----|--------|-----------|
+| **T3.0** | **Orbit-slot refactor (R5):** split `PlanetCreator.generatePlanetarySystem` into *lay out slots* → *populate slot*; move belts / trojans / classification after the constrained search; null-constraints output unchanged (guarded by T3.5 + baseline tests) | P1 | Backlog | T2.1 |
 | T3.1 | Thread optional `GenerationConstraints` through `SystemCreator` | P1 | Backlog | T2.1 |
 | T3.2 | `PlanetCreator` bias: `selectPlanetTypeByTemp`, `determineNumberOfPlanets`, hydrology inventory | P1 | Backlog | T3.1 |
 | T3.3 | `MoonCreator` bias: `determineNumberOfMoons` + habitable-moon seeding | P1 | Backlog | T3.1 |
@@ -558,5 +584,5 @@ against each **fixed** host 2000× to measure the conditional hit rate that size
 | 2026-06-30 | **T0-c spike run (§9d):** `MoonHostConditionalSpikeTest`. Current generator makes no surface-hab moons (~0.1 Me cap); subsurface-hab affordable per favorable host (MAX_MOON≈10–44). Hierarchical §9b validated; constraint lives at host-selection (C5). Added T4 (favorable-host target) + O3. |
 | 2026-07-01 | **Correction:** earlier "surface-hab moons physically impossible / Q3 resolved" was an over-claim — it's a generator **model gap** (disk-only moon formation), not real-science impossibility (giant-impact/capture moons are real-but-rare). **Q3 reopened**; added **T5** (missing large-moon formation channels). Board statuses to be confirmed with user, not self-marked done going forward. |
 | 2026-07-15 | **Phase 1 built (T1.1–T1.4):** `V2__add_tag_tables.sql` (ref.tag + ref.tag_constraint, 14 seed tags), `Tag`/`TagConstraint` entities, 4 enums, repositories, `TagPersistenceIntegrationTest` (6/6 green vs dev DB; V2 applied there). Value-shape decision recorded in the migration header (single scalar `value` + `operator`, not JSON). → In Review on Deck. |
-| 2026-10-06 | Committed Phase 1 + docs reorg (was uncommitted since 07-15). Board table synced to Deck. Review surfaced: scope-lift / cross-type stack semantics undefined (→ proposed D5/§8 wording), planet retry unit ≠ `PlanetCreator` orbit-sequence (→ Phase 3 risk), R2 over-scoped, CI runs no tests. |
+| 2026-10-06 | Committed Phase 1 + docs reorg (was uncommitted since 07-15). Board table synced to Deck. Review surfaced: scope-lift / cross-type stack semantics undefined, planet retry unit ≠ `PlanetCreator` orbit-sequence, R2 over-scoped, CI runs no tests. **Signed off same day:** D6 (scope lift + admissibility matrix §8), D7 (homogeneous stacks), R2 scope-down, R5 → new task **T3.0** (orbit-slot refactor). |
 | 2026-07-01 | **Phase 0 design finalized (for sign-off):** D5 stack model (`tags:[string\|string[]]`, distributed, overlap allowed); 6 scope-parameterized primitives (§6); 14 MVP tags one-per-creator (§6a); envelope uses `systemId` (seed→Q2). Moved epic docs to `docs/epics/`. T0.1/T0.2 → "For review". |
