@@ -1,21 +1,19 @@
 package com.brickroad.starcreator_webservice.controller;
 
+import com.brickroad.starcreator_webservice.config.RequiresApiKey;
 import com.brickroad.starcreator_webservice.entity.ud.StarSystem;
 import com.brickroad.starcreator_webservice.service.CreationService;
 import com.brickroad.starcreator_webservice.service.SystemPersistenceService;
 import com.brickroad.starcreator_webservice.utils.visualization.OrbitalAnalysisHtmlGenerator;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.io.File;
-import java.io.FileWriter;
-import java.io.IOException;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -24,14 +22,11 @@ public class CreationController {
 
     private final CreationService creationService;
     private final SystemPersistenceService persistenceService;
-    private final ObjectMapper objectMapper;
 
     public CreationController(CreationService creationService,
-                              SystemPersistenceService persistenceService,
-                              ObjectMapper objectMapper) {
+                              SystemPersistenceService persistenceService) {
         this.creationService = creationService;
         this.persistenceService = persistenceService;
-        this.objectMapper = objectMapper;
     }
 
     @Operation(
@@ -48,31 +43,16 @@ public class CreationController {
 
     @Operation(
         summary = "Generate a star system with orbital analysis visualization",
-        description = "Generates a random star system and returns an HTML page with an interactive orbital simulation. "
-            + "Also saves the system JSON and HTML to the target/orbital-analysis/ folder."
+        description = "Generates a random star system and returns an HTML page with an interactive orbital simulation."
     )
     @ApiResponse(responseCode = "200", description = "HTML orbital analysis generated",
         content = @Content(mediaType = "text/html"))
+    @Hidden
     @GetMapping(value = "/solarsystem/orbital-analysis", produces = "text/html")
     public ResponseEntity<String> createSolarSystemWithOrbitalAnalysis() {
 
         StarSystem system = creationService.createStarSystem();
         String html = OrbitalAnalysisHtmlGenerator.generate(system);
-
-        // Save both files to target folder for local development use
-        try {
-            File targetFolder = new File("target/orbital-analysis/");
-            if (!targetFolder.exists()) {
-                targetFolder.mkdirs();
-            }
-            objectMapper.writerWithDefaultPrettyPrinter()
-                .writeValue(new File(targetFolder, "system.json"), system);
-            try (FileWriter writer = new FileWriter(new File(targetFolder, "system_orbital.html"))) {
-                writer.write(html);
-            }
-        } catch (IOException e) {
-            System.err.println("Failed to save orbital analysis files: " + e.getMessage());
-        }
 
         return ResponseEntity.ok(html);
     }
@@ -86,6 +66,9 @@ public class CreationController {
     )
     @ApiResponse(responseCode = "200", description = "Star system generated and saved",
         content = @Content(mediaType = "application/json", schema = @Schema(implementation = StarSystem.class)))
+    @ApiResponse(responseCode = "401", description = "Missing or invalid API key", content = @Content)
+    @SecurityRequirement(name = "ApiKey")
+    @RequiresApiKey
     @PostMapping("/solarsystem")
     public ResponseEntity<StarSystem> createAndSaveSystem() {
         StarSystem system = creationService.createStarSystem();

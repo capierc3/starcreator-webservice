@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Comparator;
 
+@Hidden
 @RestController
 public class ReportViewController {
 
@@ -81,7 +82,6 @@ public class ReportViewController {
                 .body(new FileSystemResource(latest));
     }
 
-    @Hidden
     @GetMapping(value = "/report/headerImg.png", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> getHeaderImage() {
         InputStream is = getClass().getResourceAsStream("/static/report/headerImg.png");
