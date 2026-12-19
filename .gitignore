@@ -14,5 +14,6 @@
 .mvn
 target
 .scratch
+.env
 .claude
 .claude/settings.local.json
