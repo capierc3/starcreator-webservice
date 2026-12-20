@@ -13,4 +13,7 @@
 .idea
 .mvn
 target
-/scratch_note.md
+.scratch
+.env
+.claude
+.claude/settings.local.json

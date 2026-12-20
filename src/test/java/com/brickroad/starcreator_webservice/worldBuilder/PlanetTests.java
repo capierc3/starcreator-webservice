@@ -1,144 +1,159 @@
 package com.brickroad.starcreator_webservice.worldBuilder;
 
-import com.brickroad.starcreator_webservice.model.planets.Planet;
-import com.brickroad.starcreator_webservice.model.enums.AtmosphereType;
-import com.brickroad.starcreator_webservice.model.enums.PlanetType;
-import com.brickroad.starcreator_webservice.model.planets.PlanetCreator;
+import com.brickroad.starcreator_webservice.creator.PlanetCreator;
+import com.brickroad.starcreator_webservice.creator.StarCreator;
+import com.brickroad.starcreator_webservice.creator.SystemCreator;
+import com.brickroad.starcreator_webservice.entity.ud.Planet;
+import com.brickroad.starcreator_webservice.entity.ud.StarSystem;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 
-import java.util.Arrays;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static com.brickroad.starcreator_webservice.model.constants.PlanetConstants.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-public class PlanetTests {
+@SpringBootTest
+@ActiveProfiles("test")
+@Tag("integration")
+public class PlanetTests extends AbstractCreatorTest {
 
-//    private static Stream<Arguments> testPrams() {
-//        return Stream.of(
-//                Arguments.of(PlanetType.GAS.getName(), "Gas Test"),
-//                Arguments.of(PlanetType.TERRESTRIAL.getName(), "Terrestrial Test"),
-//                Arguments.of(PlanetType.DWARF.getName(), "Dwarf Test")
-//        );
-//    }
-//
-//    @ParameterizedTest
-//    @MethodSource("testPrams")
-//    void planetCreationTest(String type, String name) {
-//        Planet planet = PlanetCreator.generateRandomPlanet(type,name);
-//        assertNotNull(planet, "Planet should have been created");
-//        assertEquals(planet.getName(), name, "Name should match");
-//        assertEquals(planet.getPlanetType(), PlanetType.getEnum(type));
-//        assertPlanetRandomValues(planet);
-//    }
-//
-//    @Test
-//    void randomPlanetTest() {
-//        int runs = 1000;
-//        for (int i = 0; i < runs; i++) {
-//            Planet planet = PlanetCreator.generateRandomPlanet(null,null);
-//            assertNotNull(planet.getType(), "Planet type should not be null");
-//            assertPlanetRandomValues(planet);
-//        }
-//    }
-//
-//    @Test
-//    void planetTypeTest() {
-//        Arrays.stream(PlanetType.values()).sequential().forEach( planetType -> {
-//            PlanetType planetTypeNew = PlanetType.getEnum(planetType.getName());
-//            assertEquals(planetType, planetTypeNew, "Enum should match the found enum");
-//        });
-//    }
-//
-//    @Test
-//    void randomTest() {
-////        for (int i = 0; i < 11; i++) {
-////
-////        }
-//    }
-//
-//    private void assertPlanetRandomValues(Planet planet) {
-//        assertPlanetSize(planet);
-//        assertPlanetGravity(planet);
-//        assertAtmosphere(planet);
-//        assertTiltAndRotation(planet);
-//        if (!planet.getPlanetType().equals(PlanetType.GAS)) {
-//            assertLiquidAmtAndType(planet);
-//            assertTerrain(planet);
-//        }
-//        assertMagnetField(planet);
-//    }
-//
-//    private void assertPlanetSize(Planet planet) {
-//        if (planet.getPlanetType().equals(PlanetType.GAS)) {
-//            assertTrue(planet.getCircumference() > 3999, "Gas Planet to small");
-//            assertTrue(planet.getCircumference() < 500001, "Dwarf Planet to big");
-//        } else if (planet.getPlanetType().equals(PlanetType.DWARF)) {
-//            assertTrue(planet.getCircumference() > 1499, "Dwarf Planet to small");
-//            assertTrue(planet.getCircumference() < 20001, "Dwarf Planet to big");
-//        } else if (planet.getPlanetType().equals(PlanetType.TERRESTRIAL)) {
-//            assertTrue(planet.getCircumference() > 1499, "Terrestrial Planet to small");
-//            assertTrue(planet.getCircumference() < 400001, "Terrestrial Planet to small");
-//        } else {
-//            fail();
-//        }
-//        assertEquals(planet.getRadius(), (planet.getCircumference() / (2 * Math.PI))
-//                ,"Radius equation matches");
-//    }
-//
-//    private void assertPlanetGravity(Planet planet) {
-//        assertNotNull(planet.getDensity(), "Density value should be set");
-//        assertNotNull(DENSITY_RATINGS.get(planet.getDensity()), "Density range should be found");
-//        assertTrue(planet.getGravity() >= DENSITY_RATINGS.get(planet.getDensity())[0]
-//                ,"Gravity should be equal to or more then the min value");
-//        if (!planet.getDensity().equalsIgnoreCase("Extreme")) {
-//            assertTrue(planet.getGravity() <= DENSITY_RATINGS.get(planet.getDensity())[1]
-//                    ,"Gravity should be equal to or less than the max value");
-//        }
-//    }
-//
-//    private void assertAtmosphere(Planet planet) {
-//        AtomicInteger percent = new AtomicInteger();
-//        planet.getAtmosphere().getAtmosphericComposite().forEach(ac -> percent.set(percent.get() + ac.getPercent()));
-//        assertEquals(100, percent.intValue(), "Total atmosphere should be 100%");
-//        assertNotNull(planet.getAtmosphere().getAtmosphereThickness(), "Atmospheric description should be populated");
-//        if (planet.getAtmosphere().getAtmosphereThickness().equalsIgnoreCase("Ultra Dense")) {
-//            assertTrue(planet.getAtmosphere().getAtmosphericPressure() >= 430);
-//        } else {
-//            assertTrue(planet.getAtmosphere().getAtmosphericPressure() >= ATMOSPHERIC_PRESSURE.get(planet.getAtmosphere().getAtmosphereThickness())[0]);
-//            assertTrue(planet.getAtmosphere().getAtmosphericPressure() <= ATMOSPHERIC_PRESSURE.get(planet.getAtmosphere().getAtmosphereThickness())[1]);
-//        }
-//    }
-//
-//    private void assertTiltAndRotation(Planet planet) {
-//        assertNotNull(planet.getAxisTilt(), "Axis tilt should not be null");
-//        assertTrue(planet.getTiltDegree() >= TILTS.get(planet.getAxisTilt())[0]);
-//        assertTrue(planet.getTiltDegree() <= TILTS.get(planet.getAxisTilt())[1]);
-//        assertTrue(planet.getRotation() >= 0);
-//        assertNotNull(planet.getRotationDir());
-//    }
-//
-//    private void assertLiquidAmtAndType(Planet planet) {
-//        if (planet.getAtmosphere().compositeContainsType(AtmosphereType.EARTH_LIKE)) {
-//            assertTrue(planet.getSurface().getLiquidType().equalsIgnoreCase("H2O"));
-//        }
-//        assertNotNull(planet.getSurface().getLiquidType());
-//        assertTrue(planet.getSurface().getLiquidAmt() >= 0);
-//        assertTrue(planet.getSurface().getLiquidAmt() <= 100);
-//    }
-//
-//    private void assertMagnetField(Planet planet) {
-//        assertNotNull(planet.getMagneticField().getVariation());
-//    }
-//
-//    private void assertTerrain(Planet planet) {
-//        AtomicInteger percent = new AtomicInteger();
-//        planet.getSurface().getSurfaceComposite().forEach(sc -> percent.set(percent.get() + sc.getPercent()));
-//        assertEquals(100, percent.intValue(), "Total terrain should be 100%");
-//    }
+    @Autowired
+    private PlanetCreator planetCreator;
+
+    @Autowired
+    private StarCreator starCreator;
+
+    @Autowired
+    private SystemCreator systemCreator;
+
+    @Test
+    public void findPlanetByType() throws JsonProcessingException {
+        String targetType = "Lava Planet";
+        int maxAttempts = 1000;
+
+        Planet foundPlanet = null;
+        StarSystem system = null;
+
+        System.out.println("Searching for planet type: " + targetType);
+        System.out.println("Max attempts: " + maxAttempts);
+        System.out.println("---");
+
+        for (int i = 0; i < maxAttempts; i++) {
+
+            system = systemCreator.generateSystem();
+            for (Planet planet : system.getPlanets()) {
+                if (targetType.equalsIgnoreCase(planet.getPlanetType())) {
+                    foundPlanet = planet;
+                    System.out.println("Searched " + (i + 1) + " systems...");
+                    break;
+                }
+            }
+            if (foundPlanet != null) {
+                break;
+            }
+            if (i % 100 == 0 && i > 0) {
+                System.out.println("Searched " + (i + 1) + " systems...");
+            }
+        }
+
+        assertNotNull(system, "Failed to generate matching system after " + maxAttempts + " attempts");
+
+        Map<String, Object> testResults = new HashMap<>();
+        testResults.put("star", system.getStars());
+        testResults.put("planet", foundPlanet);
+        String json = listToJsonString(testResults);
+        //printJSON(json);
+        saveJson(json, "planet");
+
+
+    }
+
+    @Test
+    public void findMultiplePlanetsOfType() throws JsonProcessingException {
+        String targetType = "Terrestrial Planet";
+        int examplesNeeded = 10;
+        int maxAttempts = 20000;
+
+        List<Planet> foundPlanets = new java.util.ArrayList<>();
+        int systemsGenerated = 0;
+
+        System.out.println("Searching for " + examplesNeeded + " examples of: " + targetType);
+        System.out.println("---");
+
+        for (int i = 0; i < maxAttempts && foundPlanets.size() < examplesNeeded; i++) {
+            systemsGenerated++;
+            StarSystem system = systemCreator.generateSystem();
+            for (Planet planet : system.getPlanets()) {
+                if (targetType.equalsIgnoreCase(planet.getPlanetType())
+                && "habitable".equalsIgnoreCase(planet.getHabitableZonePosition())) {
+                    foundPlanets.add(planet);
+                    System.out.println("Found #" + foundPlanets.size() + " after " +
+                            systemsGenerated + " systems");
+
+                    if (foundPlanets.size() >= examplesNeeded) {
+                        break;
+                    }
+                }
+            }
+            if (systemsGenerated % 200 == 0) {
+                System.out.println("Searched " + systemsGenerated + " systems...");
+            }
+        }
+
+        Map<String, Object> output = new HashMap<>();
+        for (int i = 0; i < foundPlanets.size(); i++) {
+            output.put("Planet" + i, foundPlanets.get(i));
+        }
+
+        String title = "\n✅ Found " + foundPlanets.size() + " examples!";
+        System.out.println(title);
+        for (int i = 0; i < foundPlanets.size(); i++) {
+            System.out.println("\nPlanet #" + (i + 1) + ": " + foundPlanets.get(i).getName());
+            System.out.println("dist: " + foundPlanets.get(i).getSemiMajorAxisAU());
+            System.out.println("surface Temp: " + foundPlanets.get(i).getSurfaceTemp());
+            System.out.println("mas: " + foundPlanets.get(i).getEarthMass());
+            System.out.println("habitable: " + foundPlanets.get(i).getHabitableZonePosition());
+            System.out.println("comp type: " + foundPlanets.get(i).getCompositionClassification());
+            System.out.println("atmosphere: " + foundPlanets.get(i).getAtmosphereComposition());
+            System.out.println("atmosphere class: " + foundPlanets.get(i).getAtmosphereClassification());
+            System.out.println("interior: " + foundPlanets.get(i).getInteriorComposition());
+            System.out.println("envelope: " + foundPlanets.get(i).getEnvelopeComposition());
+            System.out.println("system size: " + foundPlanets.get(i).getParentStar().getSystem().getSizeAu());
+        }
+        saveJson(listToJsonString(output), "planet_examples");
+        //printJSON(output, title);
+    }
+
+    @Test
+    public void planetProbabilityTest() throws JsonProcessingException {
+        int systemsAmount = 1000;
+        List<Planet> capturedPlanets = new ArrayList<>();
+        for (int i = 0; i < systemsAmount; i++) {
+            StarSystem system = systemCreator.generateSystem();
+            for (Planet planet : system.getPlanets()) {
+                Planet capturedPlanet = planet;
+                if (!capturedPlanet.getBands().isEmpty()) capturedPlanets.add(capturedPlanet);
+            }
+            if (i % 100 == 0) System.out.println("Systems created " + (i));
+        }
+        System.out.println("------------------------------------------------------------");
+        System.out.println("Found " + capturedPlanets.size() + " planets with rings");
+        System.out.println("Probability: " + (capturedPlanets.size() * 100.0) / systemsAmount + "%");
+        System.out.println("------------------------------------------------------------");
+        Map<Integer, Integer> ringCounts = new HashMap<>();
+        for (Planet planet : capturedPlanets) {
+            ringCounts.put(planet.getBands().size(), ringCounts.getOrDefault(planet.getBands().size(), 0) + 1);
+        }
+        for (int ringCount : ringCounts.keySet()) {
+            System.out.println("Rings " + ringCount + ": " + ringCounts.get(ringCount) + " (" + (ringCounts.get(ringCount) * 100.0) / capturedPlanets.size() + "%)");
+        }
+    }
 
 }

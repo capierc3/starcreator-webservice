@@ -16,9 +16,25 @@ import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
 import java.util.random.RandomGenerator;
 
 public class RandomUtils {
+
+    private static final ThreadLocal<RandomGenerator> SEEDED_RANDOM = new ThreadLocal<>();
+
+    public static void seed(long seed) {
+        SEEDED_RANDOM.set(new Random(seed));
+    }
+
+    public static void unseed() {
+        SEEDED_RANDOM.remove();
+    }
+
+    private static RandomGenerator getRandom() {
+        RandomGenerator seeded = SEEDED_RANDOM.get();
+        return seeded != null ? seeded : RandomGenerator.getDefault();
+    }
 
     public static int rollD100() {
         return rollDice(100);
@@ -53,53 +69,43 @@ public class RandomUtils {
     }
 
     public static int rollDice(int sides) {
-        return RandomGenerator.getDefault().nextInt(1, sides);
+        return getRandom().nextInt(1, sides);
     }
 
     public static int rollDice(int times, int sides) {
         int value = 0;
         for (int i = 0; i < times; i++) {
-            value = value + RandomGenerator.getDefault().nextInt(1, sides);
+            value = value + getRandom().nextInt(1, sides);
         }
         return value;
     }
 
     public static double rollDice(double sides) {
-        return RandomGenerator.getDefault().nextDouble(1, sides);
+        return getRandom().nextDouble(1, sides);
     }
 
     public static double rollDice(int times, double sides) {
         double value = 0;
         for (int i = 0; i < times; i++) {
-            value = value + RandomGenerator.getDefault().nextDouble(1, sides);
+            value = value + getRandom().nextDouble(1, sides);
         }
         return value;
     }
 
     public static int rollRange(int low, int high) {
-        RandomGenerator randomGenerator = RandomGenerator.getDefault();
+        if (low == high) {
+            return low;
+        }
+        RandomGenerator randomGenerator = getRandom();
         return randomGenerator.nextInt(low, (high + 1));
     }
 
     public static double rollRange(double low, double high) {
-        RandomGenerator randomGenerator = RandomGenerator.getDefault();
+        if (low >= high) {
+            return low;
+        }
+        RandomGenerator randomGenerator = getRandom();
         return randomGenerator.nextDouble(low, high);
-    }
-
-    public static Double getRandomFromArray(Integer[] array) {
-        if (Objects.equals(array[0], array[1])) {
-            return array[0].doubleValue();
-        } else {
-            return RandomGenerator.getDefault().nextDouble(array[0], array[1]);
-        }
-    }
-
-    public static Double getRandomFromArray(Double[] array) {
-        if (Objects.equals(array[0], array[1])) {
-            return array[0];
-        } else {
-            return RandomGenerator.getDefault().nextDouble(array[0], array[1]);
-        }
     }
 
     public static String getStringFromArray(Object[][] randomMap) {
@@ -110,18 +116,6 @@ public class RandomUtils {
             }
         }
         return "Error";
-    }
-
-    public static String getRandomStringFromTxt(String fileName) {
-        try {
-            ClassPathResource resource = new ClassPathResource(fileName);
-            InputStream inputStream = resource.getInputStream();
-            String fileContent = StreamUtils.copyToString(inputStream, StandardCharsets.UTF_8);
-            List<String> stringList = Arrays.asList(fileContent.split("\n"));
-            return stringList.get(rollRange(0, stringList.size() - 1));
-        } catch (IOException e) {
-            return "ERROR";
-        }
     }
 
     public static String getRandomLetter(int maxLetter) {

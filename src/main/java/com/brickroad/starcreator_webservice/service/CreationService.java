@@ -1,40 +1,41 @@
 package com.brickroad.starcreator_webservice.service;
 
-import com.brickroad.starcreator_webservice.Creators.SystemCreator;
-import com.brickroad.starcreator_webservice.model.planets.Planet;
-import com.brickroad.starcreator_webservice.model.starSystems.StarSystem;
-import com.brickroad.starcreator_webservice.model.stars.Star;
-import com.brickroad.starcreator_webservice.Creators.StarCreator;
-import com.brickroad.starcreator_webservice.request.PlanetRequest;
-import com.brickroad.starcreator_webservice.request.StarRequest;
-import com.brickroad.starcreator_webservice.request.StarSystemRequest;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.brickroad.starcreator_webservice.creator.PlanetCreator;
+import com.brickroad.starcreator_webservice.creator.SystemCreator;
+import com.brickroad.starcreator_webservice.entity.ud.Planet;
+import com.brickroad.starcreator_webservice.entity.ud.StarSystem;
+import com.brickroad.starcreator_webservice.entity.ud.Star;
+import com.brickroad.starcreator_webservice.creator.StarCreator;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 public class CreationService {
 
-    @Autowired
-    private StarCreator starCreator;
+    private final StarCreator starCreator;
+    private final SystemCreator systemCreator;
+    private final PlanetCreator planetCreator;
 
-    @Autowired
-    private SystemCreator systemCreator;
+    public CreationService(StarCreator starCreator, SystemCreator systemCreator, PlanetCreator planetCreator) {
+        this.starCreator = starCreator;
+        this.systemCreator = systemCreator;
+        this.planetCreator = planetCreator;
+    }
 
-    public Star createStar(StarRequest input) {
+    public Star createStar() {
         return starCreator.generateStar();
     }
 
-    public Planet createPlanet(PlanetRequest planetRequest) {
-        if (planetRequest != null) {
-            //return PlanetCreator.generateRandomPlanet(planetRequest.getType().getName(), planetRequest.getName());
-        } else {
-            //return PlanetCreator.generateRandomPlanet("","");
-        }
-        return null;
-    }
-
-    public StarSystem createStarSystem(StarSystemRequest systemRequest) {
+    public StarSystem createStarSystem() {
         return systemCreator.generateSystem();
     }
 
+    public Planet createPlanet() {
+        return planetCreator.generateRandomPlanet();
+    }
+
+    public List<Planet> createPlanetsForStar(Star star) {
+        return planetCreator.generatePlanetarySystem(star);
+    }
 }
